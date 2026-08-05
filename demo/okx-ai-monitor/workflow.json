@@ -1,0 +1,430 @@
+{
+  "name": "AI 商机/内容雷达",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a4b2cb08-6b06-40ea-a2f0-625879ff2a01",
+      "name": "每天 09:00 触发",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -976,
+        -128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "38d519c6-3452-4776-b715-6872d4586630",
+      "name": "手动测试",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "11379b74-25f6-4721-a7fd-dc4ce2072308",
+              "name": "keywords",
+              "value": "AI自动化,n8n,短视频带货,跨境电商,小红书运营,本地生活",
+              "type": "string"
+            },
+            {
+              "id": "b732702a-aed9-40da-8f82-64652bda4384",
+              "name": "region",
+              "value": "CN",
+              "type": "string"
+            },
+            {
+              "id": "16237867-3a5f-4235-bc24-957747bcc1a1",
+              "name": "language",
+              "value": "zh-CN",
+              "type": "string"
+            },
+            {
+              "id": "b4999ce6-fd02-4bab-a072-805b53aeca4f",
+              "name": "maxInputItems",
+              "value": 35,
+              "type": "number"
+            },
+            {
+              "id": "f23460e0-86dc-40cb-9c63-6232c4b70da9",
+              "name": "extraRssUrls",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7ac5c7a6-c281-4891-8b18-d7a9edcc9220",
+      "name": "配置关键词",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -736,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $input.first().json;\nconst keywords = String(cfg.keywords || '')\n  .split(',')\n  .map(s => s.trim())\n  .filter(Boolean);\nconst region = cfg.region || 'CN';\nconst language = cfg.language || 'zh-CN';\nconst ceid = `${region}:zh-Hans`;\nconst builtIn = keywords.map(keyword => ({\n  json: {\n    keyword,\n    sourceType: 'google_news_rss',\n    url: `https://news.google.com/rss/search?q=${encodeURIComponent(keyword)}&hl=${encodeURIComponent(language)}&gl=${encodeURIComponent(region)}&ceid=${encodeURIComponent(ceid)}`\n  }\n}));\nconst extra = String(cfg.extraRssUrls || '')\n  .split(',')\n  .map(s => s.trim())\n  .filter(Boolean)\n  .map(url => ({ json: { keyword: 'extra-source', sourceType: 'custom_rss', url } }));\nreturn [...builtIn, ...extra];"
+      },
+      "id": "42fa908d-fd58-4722-9f13-a0aa75edba03",
+      "name": "生成信息源 URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -496,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.url}}",
+        "options": {}
+      },
+      "id": "de8498f3-884d-4cfe-bb5f-154db8bd02be",
+      "name": "读取 RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -256,
+        0
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst rows = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const title = String(j.title || '').trim();\n  const link = String(j.link || j.guid || '').trim();\n  if (!title || !link) continue;\n  const key = link.replace(/[?#].*$/, '').toLowerCase();\n  if (seen.has(key)) continue;\n  seen.add(key);\n  rows.push({\n    title,\n    link,\n    creator: j.creator || j.author || '',\n    pubDate: j.pubDate || j.isoDate || j.date || '',\n    snippet: j.contentSnippet || j.content || j.description || '',\n    source: j.feedUrl || j.source || ''\n  });\n}\nrows.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));\nreturn [{ json: { fetchedAt: new Date().toISOString(), itemCount: rows.length, items: rows.slice(0, 35) } }];"
+      },
+      "id": "0b910771-ac32-4ac4-94ef-f63a279476f1",
+      "name": "去重并整理素材",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\n\nconst content =\n  raw?.choices?.[0]?.message?.content ||\n  raw?.body?.choices?.[0]?.message?.content ||\n  '';\n\nreturn [\n  {\n    json: {\n      markdown: content\n    }\n  }\n];"
+      },
+      "id": "315f582e-48dd-4e12-847e-2d3b61d2c565",
+      "name": "格式化报告",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.LARK_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { msg_type: 'text', content: { text: $json.markdown } } }}",
+        "options": {}
+      },
+      "id": "15348806-a13a-4bf4-94c6-8e53f83df27d",
+      "name": "发送到飞书 Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        -144
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.SMTP_FROM_EMAIL}}",
+        "toEmail": "={{$env.RECIPIENT_EMAIL}}",
+        "subject": "={{$json.report.reportTitle}}",
+        "options": {}
+      },
+      "id": "55fb0df4-a728-49f7-94cf-36701f658727",
+      "name": "发送到邮箱",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        0
+      ],
+      "webhookId": "c52da9ee-d58c-4c70-933c-8f4eedecf06b",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const report = $input.first().json.report;\nreturn (report.opportunities || []).map(o => ({\n  json: {\n    generatedAt: new Date().toISOString(),\n    reportTitle: report.reportTitle,\n    rank: o.rank,\n    score: o.score,\n    opportunity: o.opportunity,\n    audience: o.audience,\n    videoTitle: o.videoTitle,\n    coverText: o.coverText,\n    whyNow: o.whyNow,\n    script60s: o.script60s,\n    firstActions: (o.firstActions || []).join('\\n'),\n    riskNote: o.riskNote,\n    sourceLinks: (o.sourceLinks || []).join('\\n')\n  }\n}));"
+      },
+      "id": "9b57074f-00c9-4532-af75-6402b736a09d",
+      "name": "拆成表格行",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{$env.GOOGLE_SHEET_ID}}",
+        "sheetName": "AI商机雷达",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "9d2ff775-2368-43fd-8812-57a088537ff4",
+      "name": "记录到 Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1040,
+        48
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "chatId": "8575603658",
+        "text": "={{ $json.markdown }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        -320
+      ],
+      "id": "8a97d5bf-931a-48e6-89ca-f12cc1a3be0f",
+      "name": "Send a text message",
+      "webhookId": "04669f52-ea76-409d-af8f-7cd92cced4c4",
+      "credentials": {
+        "telegramApi": {
+          "id": "NlksW0iVYQ1d56Rh",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk-a4ef7e7fa914469f89ee2c2054d2e04f"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"model\": \"deepseek-chat\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"你是一名拥有20年经验的AI商业分析师、创业顾问和投资人。\\n\\n下面是今天全球AI新闻：\\n\\n{{$json.items}}\\n\\n你的任务不是总结新闻，而是找出今天真正值得普通人赚钱的机会。\\n\\n请输出10个机会，每个机会必须包含：\\n\\n1.机会名称\\n2.为什么今天出现\\n3.普通人今天怎么开始\\n4.需要掌握什么AI工具\\n5.启动成本\\n6.预计收入\\n7.多久能赚到第一笔钱\\n8.竞争程度（★★★★★）\\n9.推荐指数（★★★★★）\\n10.今天就能执行的第一步\\n\\n不要讲空话，不要讲未来趋势，不要讲企业级方案，只讲普通人今天可以马上开始赚钱的方法。\\n\\n最后输出：今日最佳机会TOP3，并按照赚钱速度、启动成本、成功概率排序。\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "d87c3a66-b4aa-44be-afbc-d05cd764c6a1",
+      "name": "HTTP Request1"
+    }
+  ],
+  "pinData": {
+    "每天 09:00 触发": [
+      {
+        "json": {
+          "timestamp": "2026-07-23T16:45:55.078+08:00",
+          "Readable date": "July 23rd 2026, 4:45:55 pm",
+          "Readable time": "4:45:55 pm",
+          "Day of week": "Thursday",
+          "Year": "2026",
+          "Month": "July",
+          "Day of month": "23",
+          "Hour": "16",
+          "Minute": "45",
+          "Second": "55",
+          "Timezone": "Asia/Shanghai (UTC+08:00)"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "每天 09:00 触发": {
+      "main": [
+        [
+          {
+            "node": "配置关键词",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "手动测试": {
+      "main": [
+        [
+          {
+            "node": "配置关键词",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "配置关键词": {
+      "main": [
+        [
+          {
+            "node": "生成信息源 URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "生成信息源 URL": {
+      "main": [
+        [
+          {
+            "node": "读取 RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读取 RSS": {
+      "main": [
+        [
+          {
+            "node": "去重并整理素材",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "去重并整理素材": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "格式化报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "格式化报告": {
+      "main": [
+        [
+          {
+            "node": "发送到飞书 Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "发送到邮箱",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "拆成表格行",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆成表格行": {
+      "main": [
+        [
+          {
+            "node": "记录到 Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "格式化报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Shanghai"
+  },
+  "versionId": "6a643675-9fb5-4ae5-986b-f1287af08eaf",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "4308d8f66f8f068118e7a1e7afcb89efd0bdd9cd76dd934e7483872d67c7d2f4"
+  },
+  "nodeGroups": [],
+  "id": "aiContentRadar001",
+  "tags": [
+    {
+      "updatedAt": "2026-07-20T08:55:41.891Z",
+      "createdAt": "2026-07-20T08:55:41.891Z",
+      "id": "ai",
+      "name": "AI"
+    },
+    {
+      "updatedAt": "2026-07-20T08:55:41.894Z",
+      "createdAt": "2026-07-20T08:55:41.894Z",
+      "id": "content-radar",
+      "name": "内容雷达"
+    }
+  ]
+}
