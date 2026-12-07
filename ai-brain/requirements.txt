@@ -1,0 +1,21 @@
+# ============================================
+# Xingbo AI Brain — Python 依赖
+# ============================================
+# 安装：pip install -r requirements.txt
+# ============================================
+
+# ---- 核心依赖 ----
+qdrant-client>=1.12.0          # Qdrant 向量数据库 Python SDK
+langchain>=0.3.0                # RAG 框架
+langchain-text-splitters>=0.3.0 # 文本切片组件
+python-dotenv>=1.0.0            # .env 加载
+requests>=2.32.0                # DeepSeek API 调用
+
+# ---- API 层 ----
+fastapi>=0.115.0                # 轻量 Web 框架
+uvicorn[standard]>=0.30.0       # ASGI Server
+pydantic>=2.9.0                 # 数据验证（fastapi 依赖）
+
+# ---- 可选：开发工具 ----
+# pytest>=8.0.0                # 测试
+# rich>=13.0.0                 # 终端美化输出

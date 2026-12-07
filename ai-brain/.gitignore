@@ -1,0 +1,36 @@
+# ============================================
+# Xingbo AI Brain — .gitignore
+# ============================================
+
+# ---- 敏感凭据 ----
+.env
+.env.local
+.env.*.local
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ---- 数据 ----
+data/*
+!data/.gitkeep
+uploads/
+chroma.sqlite3
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- Docker ----
+docker-compose.override.yml
+
+# ---- 日志 ----
+*.log

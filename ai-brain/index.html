@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xingbo AI Brain — 个人 AI 知识库</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- 背景动效 -->
+    <div class="bg-gradient"></div>
+    <div class="bg-orbs">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <!-- 导航栏 -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="#" class="logo">
+                <span class="logo-icon">🧠</span>
+                <span class="logo-text">Xingbo AI Brain</span>
+            </a>
+            <div class="nav-links">
+                <a href="#overview">概览</a>
+                <a href="#architecture">架构</a>
+                <a href="#capabilities">能力</a>
+                <a href="#roadmap">路线图</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="hero">
+        <div class="hero-content">
+            <div class="badge">
+                <span class="dot"></span>
+                建设中 · 2026
+            </div>
+            <h1 class="hero-title">
+                让 AI 成为<br>
+                <span class="gradient-text">你的第二大脑</span>
+            </h1>
+            <p class="hero-subtitle">
+                Xingbo AI Brain 是一个面向个人的中央知识库与 AI 增强工作台，
+                整合知识管理、自动化工作流与多模态理解能力。
+            </p>
+            <div class="hero-actions">
+                <a href="#architecture" class="btn btn-primary">
+                    查看架构
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10m0 0l-4-4m4 4l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </a>
+                <a href="#capabilities" class="btn btn-secondary">了解能力</a>
+            </div>
+        </div>
+        <div class="hero-visual">
+            <div class="brain-card">
+                <div class="brain-node node-1">📚</div>
+                <div class="brain-node node-2">💡</div>
+                <div class="brain-node node-3">⚡</div>
+                <div class="brain-node node-4">🔗</div>
+                <div class="brain-node node-5">🎯</div>
+                <svg class="brain-svg" viewBox="0 0 300 300">
+                    <defs>
+                        <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#667eea;stop-opacity:0.6"/>
+                            <stop offset="100%" style="stop-color:#764ba2;stop-opacity:0.6"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="150" cy="150" r="80" fill="none" stroke="url(#lineGrad)" stroke-width="1" stroke-dasharray="4 4">
+                        <animateTransform attributeName="transform" type="rotate" from="0 150 150" to="360 150 150" dur="30s" repeatCount="indefinite"/>
+                    </circle>
+                    <circle cx="150" cy="150" r="50" fill="none" stroke="url(#lineGrad)" stroke-width="1" stroke-dasharray="2 6">
+                        <animateTransform attributeName="transform" type="rotate" from="360 150 150" to="0 150 150" dur="20s" repeatCount="indefinite"/>
+                    </circle>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <!-- 概览卡片 -->
+    <section id="overview" class="section">
+        <div class="container">
+            <div class="section-header">
+                <h2>核心理念</h2>
+                <p>从零散工具到系统化知识资产</p>
+            </div>
+            <div class="cards-grid">
+                <div class="card">
+                    <div class="card-icon">🗂️</div>
+                    <h3>统一知识入口</h3>
+                    <p>将分散在笔记、文档、代码库中的信息统一索引，让知识不再孤岛化。</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🔄</div>
+                    <h3>自动化工作流</h3>
+                    <p>通过可编排的 Agent 工作流，将重复性任务交给 AI 处理。</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🧠</div>
+                    <h3>智能检索与理解</h3>
+                    <p>向量搜索 + 语义理解，让你用自然语言找回任何记忆片段。</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🛡️</div>
+                    <h3>隐私优先</h3>
+                    <p>本地优先、云端备份，敏感数据加密存储，你始终是数据的主人。</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 架构图 -->
+    <section id="architecture" class="section section-dark">
+        <div class="container">
+            <div class="section-header light">
+                <h2>系统架构</h2>
+                <p>四层设计，从存储到智能</p>
+            </div>
+            <div class="architecture">
+                <div class="arch-layer arch-layer-4">
+                    <div class="arch-label">应用层</div>
+                    <div class="arch-items">
+                        <span>Web 工作台</span>
+                        <span>CLI 工具</span>
+                        <span>VS Code 插件</span>
+                        <span>移动端</span>
+                    </div>
+                </div>
+                <div class="arch-connector">▲</div>
+                <div class="arch-layer arch-layer-3">
+                    <div class="arch-label">Agent 层</div>
+                    <div class="arch-items">
+                        <span>知识检索 Agent</span>
+                        <span>写作助手 Agent</span>
+                        <span>代码分析 Agent</span>
+                        <span>数据处理 Agent</span>
+                    </div>
+                </div>
+                <div class="arch-connector">▲</div>
+                <div class="arch-layer arch-layer-2">
+                    <div class="arch-label">知识引擎层</div>
+                    <div class="arch-items">
+                        <span>向量数据库</span>
+                        <span>Graph RAG</span>
+                        <span>全文索引</span>
+                        <span>关系图谱</span>
+                    </div>
+                </div>
+                <div class="arch-connector">▲</div>
+                <div class="arch-layer arch-layer-1">
+                    <div class="arch-label">数据层</div>
+                    <div class="arch-items">
+                        <span>Git 仓库</span>
+                        <span>Markdown 笔记</span>
+                        <span>PDF / 文档</span>
+                        <span>网页收藏</span>
+                        <span>聊天记录</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 能力矩阵 -->
+    <section id="capabilities" class="section">
+        <div class="container">
+            <div class="section-header">
+                <h2>能力矩阵</h2>
+                <p>规划中的核心功能</p>
+            </div>
+            <div class="capability-table">
+                <div class="cap-row cap-header">
+                    <div class="cap-col">能力</div>
+                    <div class="cap-col">描述</div>
+                    <div class="cap-col cap-status">状态</div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">📝 知识采集</div>
+                    <div class="cap-col">支持 Git、文件、网页、对话等多源导入与自动同步</div>
+                    <div class="cap-col cap-status"><span class="status-planning">规划中</span></div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">🔍 语义检索</div>
+                    <div class="cap-col">自然语言查询，跨文件召回相关片段</div>
+                    <div class="cap-col cap-status"><span class="status-building">建设中</span></div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">✍️ 写作增强</div>
+                    <div class="cap-col">基于个人知识库的个性化写作辅助</div>
+                    <div class="cap-col cap-status"><span class="status-idea">构思中</span></div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">💻 代码理解</div>
+                    <div class="cap-col">代码库索引、函数问答、重构建议</div>
+                    <div class="cap-col cap-status"><span class="status-building">建设中</span></div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">📊 数据可视化</div>
+                    <div class="cap-col">知识图谱、引用关系、学习轨迹</div>
+                    <div class="cap-col cap-status"><span class="status-idea">构思中</span></div>
+                </div>
+                <div class="cap-row">
+                    <div class="cap-col cap-name">🔐 隐私保护</div>
+                    <div class="cap-col">端到端加密、本地优先、可控分享</div>
+                    <div class="cap-col cap-status"><span class="status-planning">规划中</span></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 路线图 -->
+    <section id="roadmap" class="section section-roadmap">
+        <div class="container">
+            <div class="section-header">
+                <h2>建设路线图</h2>
+                <p>从基础到智能的渐进式演进</p>
+            </div>
+            <div class="timeline">
+                <div class="timeline-item">
+                    <div class="timeline-marker done">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="timeline-content">
+                        <h4>Phase 0 · 基础准备</h4>
+                        <p>GitHub 仓库私有化、项目脚手架、技术选型确认</p>
+                        <span class="timeline-date">2026 Q4</span>
+                    </div>
+                </div>
+                <div class="timeline-item">
+                    <div class="timeline-marker current">1</div>
+                    <div class="timeline-content">
+                        <h4>Phase 1 · 核心存储</h4>
+                        <p>向量数据库搭建、知识导入 Pipeline、基础检索能力</p>
+                        <span class="timeline-date">2026 Q4 — 2027 Q1</span>
+                    </div>
+                </div>
+                <div class="timeline-item">
+                    <div class="timeline-marker">2</div>
+                    <div class="timeline-content">
+                        <h4>Phase 2 · Agent 编排</h4>
+                        <p>多 Agent 协作框架、工作流可视化、工具链集成</p>
+                        <span class="timeline-date">2027 Q1 — Q2</span>
+                    </div>
+                </div>
+                <div class="timeline-item">
+                    <div class="timeline-marker">3</div>
+                    <div class="timeline-content">
+                        <h4>Phase 3 · 智能应用</h4>
+                        <p>个性化写作、代码助手、知识发现与洞察</p>
+                        <span class="timeline-date">2027 Q2 — Q3</span>
+                    </div>
+                </div>
+                <div class="timeline-item">
+                    <div class="timeline-marker">4</div>
+                    <div class="timeline-content">
+                        <h4>Phase 4 · 生态扩展</h4>
+                        <p>插件系统、社区分享、跨端同步</p>
+                        <span class="timeline-date">2027 Q3 起</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-brand">
+                    <span class="logo-icon">🧠</span>
+                    <span>Xingbo AI Brain</span>
+                </div>
+                <div class="footer-links">
+                    <a href="https://github.com/renxingbo521-arch/ren-ai-lab" target="_blank">GitHub</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>© 2026 Renxingbo. Built with curiosity & AI.</p>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
