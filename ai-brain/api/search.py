@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from vector import DeepSeekEmbeddings, QdrantVectorStore
+from vector.reranker import RRFusionReranker
 
 load_dotenv()
 
@@ -34,15 +35,18 @@ app = FastAPI(
 # 单例初始化（启动时加载）
 _emb = None
 _store = None
+_reranker = None
 
 
 def get_services():
-    global _emb, _store
+    global _emb, _store, _reranker
     if _emb is None:
         _emb = DeepSeekEmbeddings()
     if _store is None:
         _store = QdrantVectorStore(vector_size=_emb.dim)
-    return _emb, _store
+    if _reranker is None:
+        _reranker = RRFusionReranker()
+    return _emb, _store, _reranker
 
 
 # ---------- 数据模型 ----------
@@ -68,7 +72,7 @@ class SearchResponse(BaseModel):
 def health():
     """健康检查"""
     try:
-        emb, store = get_services()
+        emb, store, _ = get_services()
         info = store.get_collection_info()
         return {
             "status": "ok",
@@ -84,7 +88,7 @@ def health():
 def collections():
     """查看 collection 状态"""
     try:
-        emb, store = get_services()
+        emb, store, _ = get_services()
         store.ensure_collection()
         return store.get_collection_info()
     except Exception as e:
@@ -96,15 +100,32 @@ def search(
     q: str = Query(..., description="搜索查询文本"),
     top_k: int = Query(5, ge=1, le=20, description="返回数量"),
     source_type: Optional[str] = Query(None, description="按类型过滤: markdown / code / text"),
+    rerank: bool = Query(True, description="是否启用 RRF 融合重排序（推荐开启）"),
+    recall_top_k: int = Query(20, ge=5, le=50, description="向量召回多少后再精排（应 >= top_k）"),
 ):
-    """语义检索"""
+    """语义检索（可选 RRF 重排序）
+    
+    流程:
+      1. 向量召回 recall_top_k 条候选
+      2. 如果 rerank=true，用 RRF 融合重排序
+      3. 返回 top_k 条结果
+    """
     try:
-        emb, store = get_services()
+        emb, store, reranker = get_services()
         query_vector = emb.embed(q)
-        raw_results = store.search(query_vector, top_k=top_k, source_type=source_type)
+        
+        # Step 1: 向量召回更多候选
+        raw_results = store.search(query_vector, top_k=recall_top_k, source_type=source_type)
+
+        # Step 2: Rerank（可选）
+        if rerank and len(raw_results) > top_k:
+            reranked = reranker.rerank(q, raw_results)
+            final_results = reranked[:top_k]
+        else:
+            final_results = raw_results[:top_k]
 
         results = []
-        for r in raw_results:
+        for r in final_results:
             payload = r["payload"]
             results.append(
                 SearchResultItem(
