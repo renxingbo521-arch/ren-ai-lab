@@ -24,6 +24,14 @@ from pydantic import BaseModel
 from vector import DeepSeekEmbeddings, QdrantVectorStore
 from vector.reranker import RRFusionReranker
 
+# Graph RAG
+try:
+    from graph.graph_builder import KnowledgeGraph
+    from graph.graph_retriever import GraphRAGRetriever
+    GRAPH_AVAILABLE = True
+except ImportError:
+    GRAPH_AVAILABLE = False
+
 load_dotenv()
 
 app = FastAPI(
@@ -36,17 +44,23 @@ app = FastAPI(
 _emb = None
 _store = None
 _reranker = None
+_graph = None
+_graph_retriever = None
 
 
 def get_services():
-    global _emb, _store, _reranker
+    global _emb, _store, _reranker, _graph, _graph_retriever
     if _emb is None:
         _emb = DeepSeekEmbeddings()
     if _store is None:
         _store = QdrantVectorStore(vector_size=_emb.dim)
     if _reranker is None:
         _reranker = RRFusionReranker()
-    return _emb, _store, _reranker
+    if GRAPH_AVAILABLE and _graph is None:
+        _graph = KnowledgeGraph(persist_path="data/graph.pkl")
+        _graph.load()  # 启动时 load 已保存的图
+        _graph_retriever = GraphRAGRetriever(_graph)
+    return _emb, _store, _reranker, _graph, _graph_retriever
 
 
 # ---------- 数据模型 ----------
@@ -64,6 +78,7 @@ class SearchResponse(BaseModel):
     query: str
     top_k: int
     results: list[SearchResultItem]
+    query_entities: Optional[list[str]] = None  # hybrid/graph 模式才有
 
 
 # ---------- 端点 ----------
@@ -72,14 +87,19 @@ class SearchResponse(BaseModel):
 def health():
     """健康检查"""
     try:
-        emb, store, _ = get_services()
+        emb, store, _, graph, _ = get_services()
         info = store.get_collection_info()
-        return {
+        result = {
             "status": "ok",
             "qdrant_collection": info["name"],
             "vectors_count": info["vectors_count"],
             "embedding_dim": emb.dim,
+            "graph_available": GRAPH_AVAILABLE,
         }
+        if GRAPH_AVAILABLE and graph is not None:
+            result["graph_nodes"] = graph.graph.number_of_nodes()
+            result["graph_edges"] = graph.graph.number_of_edges()
+        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -88,7 +108,7 @@ def health():
 def collections():
     """查看 collection 状态"""
     try:
-        emb, store, _ = get_services()
+        emb, store, _, _, _ = get_services()
         store.ensure_collection()
         return store.get_collection_info()
     except Exception as e:
@@ -100,37 +120,43 @@ def search(
     q: str = Query(..., description="搜索查询文本"),
     top_k: int = Query(5, ge=1, le=20, description="返回数量"),
     source_type: Optional[str] = Query(None, description="按类型过滤: markdown / code / text"),
-    rerank: bool = Query(True, description="是否启用 RRF 融合重排序（推荐开启）"),
-    recall_top_k: int = Query(20, ge=5, le=50, description="向量召回多少后再精排（应 >= top_k）"),
+    rerank: bool = Query(True, description="是否启用 RRF 融合重排序"),
+    recall_top_k: int = Query(20, ge=5, le=50, description="向量召回数"),
+    mode: str = Query("vector", description="检索模式: vector / graph / hybrid"),
 ):
-    """语义检索（可选 RRF 重排序）
+    """检索端点（支持 Graph RAG）
     
-    流程:
-      1. 向量召回 recall_top_k 条候选
-      2. 如果 rerank=true，用 RRF 融合重排序
-      3. 返回 top_k 条结果
+    mode:
+      - vector: 纯向量 + RRF（原方案）
+      - graph:  纯图谱遍历
+      - hybrid: 向量 + 图谱融合（推荐，效果最好）
     """
     try:
-        emb, store, reranker = get_services()
+        emb, store, reranker, graph, graph_retriever = get_services()
         query_vector = emb.embed(q)
         
-        # Step 1: 向量召回更多候选
+        # Step 1: 向量召回
         raw_results = store.search(query_vector, top_k=recall_top_k, source_type=source_type)
 
-        # Step 2: Rerank（可选）
-        if rerank and len(raw_results) > top_k:
-            reranked = reranker.rerank(q, raw_results)
-            final_results = reranked[:top_k]
+        # Step 2: Graph RAG 融合
+        if mode in ("graph", "hybrid") and GRAPH_AVAILABLE and graph is not None:
+            hybrid = graph_retriever.retrieve(q, raw_results, recall_top_k=top_k)
+            final_raw = hybrid["results"]
+        elif rerank and len(raw_results) > top_k:
+            final_raw = reranker.rerank(q, raw_results)[:top_k]
         else:
-            final_results = raw_results[:top_k]
+            final_raw = raw_results[:top_k]
 
         results = []
-        for r in final_results:
-            payload = r["payload"]
+        for r in final_raw:
+            payload = r.get("payload", {})
+            if not payload and "source" in r:
+                # graph_only 结果
+                payload = r
             results.append(
                 SearchResultItem(
-                    score=r["score"],
-                    source=payload.get("source", "unknown"),
+                    score=r.get("score", 0.0),
+                    source=payload.get("source", r.get("source", "unknown")),
                     source_type=payload.get("source_type", "unknown"),
                     text=payload.get("text", "")[:500],
                     chunk_index=payload.get("chunk_index"),
@@ -138,8 +164,78 @@ def search(
                 )
             )
 
-        return SearchResponse(query=q, top_k=top_k, results=results)
+        resp = SearchResponse(query=q, top_k=top_k, results=results)
+        
+        # hybrid 模式额外信息
+        if mode in ("graph", "hybrid") and GRAPH_AVAILABLE and graph is not None:
+            hybrid_info = graph_retriever.retrieve(q, raw_results, recall_top_k=top_k)
+            resp.query_entities = hybrid_info["query_entities"]
+        
+        return resp
 
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ---------- Graph RAG 专用端点 ----------
+
+class GraphInfoResponse(BaseModel):
+    nodes: int
+    edges: int
+    node_types: dict
+    top_entities: list
+
+
+@app.get("/graph", response_model=GraphInfoResponse)
+def graph_info():
+    """图谱概览"""
+    try:
+        _, _, _, graph, _ = get_services()
+        if not GRAPH_AVAILABLE or graph is None:
+            raise HTTPException(status_code=503, detail="Graph RAG not available")
+        
+        nodes = graph.graph.number_of_nodes()
+        edges = graph.graph.number_of_edges()
+        
+        # 节点类型统计
+        type_counts = {}
+        for _, d in graph.graph.nodes(data=True):
+            t = d.get("type", "unknown")
+            type_counts[t] = type_counts.get(t, 0) + 1
+        
+        # Top 实体（按度数）
+        degree_dict = dict(graph.graph.degree())
+        entity_nodes = [(n, d) for n, d in degree_dict.items() 
+                       if graph.graph.nodes[n].get("type") == "entity"]
+        entity_nodes.sort(key=lambda x: x[1], reverse=True)
+        top_entities = [{"name": n.replace("ent_", ""), "degree": d} 
+                       for n, d in entity_nodes[:20]]
+        
+        return GraphInfoResponse(
+            nodes=nodes, edges=edges, 
+            node_types=type_counts, 
+            top_entities=top_entities
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/graph_visualize")
+def graph_visualize():
+    """生成 pyvis 图谱 HTML（浏览器自动打开）"""
+    try:
+        _, _, _, graph, _ = get_services()
+        if not GRAPH_AVAILABLE or graph is None:
+            raise HTTPException(status_code=503, detail="Graph RAG not available")
+        path = graph.visualize_pyvis("data/graph.html")
+        import webbrowser
+        webbrowser.open(f"file:///{path.replace(chr(92), '/')}")
+        return {"status": "ok", "path": path}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

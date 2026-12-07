@@ -24,6 +24,14 @@ from ingest.sources import discover_files
 from ingest.splitter import split_file
 from vector import DeepSeekEmbeddings, QdrantVectorStore
 
+# Graph RAG 导入（可选，失败不影响主流程）
+try:
+    from graph.entity_extractor import EntityExtractor
+    from graph.graph_builder import KnowledgeGraph
+    GRAPH_AVAILABLE = True
+except ImportError:
+    GRAPH_AVAILABLE = False
+
 load_dotenv()
 
 # 支持的文件类型 → source_type 映射
@@ -150,6 +158,25 @@ def main():
         print(f"   [{progress}/{len(all_chunks)}] ✅")
 
     t1 = time.time()
+
+    # ---------- Graph RAG: 实体提取 + 图谱构建 ----------
+    if GRAPH_AVAILABLE:
+        print("\n🪢 Graph RAG: 实体提取 + 图谱构建...")
+        t2 = time.time()
+        
+        # 构造带 id 的 chunks（用 payload index 当 chunk_id）
+        chunks_with_id = [
+            {"id": i, "text": p["text"], "payload": p}
+            for i, p in enumerate(all_payloads)
+        ]
+        
+        extractor = EntityExtractor(top_k_per_chunk=15)
+        chunks_with_entities = extractor.extract_entities_batch(chunks_with_id)
+        
+        kg = KnowledgeGraph(persist_path="data/graph.pkl")
+        kg.build_from_chunks(chunks_with_entities)
+        
+        print(f"   ⏳ 图谱构建耗时: {time.time() - t2:.1f}s")
 
     # ---------- 完成 ----------
     info = store.get_collection_info()

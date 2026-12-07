@@ -19,3 +19,6 @@ pydantic>=2.9.0                 # 数据验证（fastapi 依赖）
 # ---- 可选：开发工具 ----
 # pytest>=8.0.0                # 测试
 # rich>=13.0.0                 # 终端美化输出
+networkx>=3.0
+jieba>=0.42.1
+pyvis>=0.3.0
