@@ -20,14 +20,15 @@ def get_splitter(file_path: str, chunk_size: int = 500, chunk_overlap: int = 50)
     if ext == "md" or file_path.lower().endswith(".markdown"):
         return MarkdownTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
 
-    # 代码文件
+    # 代码文件（langchain_text_splitters 新版本已移除 Language.JSON/YAML）
+    # 只保留明确支持的语言，其他回退到通用 splitter
     code_langs = {
         "py": Language.PYTHON,
         "js": Language.JS,
         "ts": Language.TS,
-        "json": Language.JSON,
-        "yml": Language.YAML,
-        "yaml": Language.YAML,
+        "go": Language.GO,
+        "rs": Language.RUST,
+        "java": Language.JAVA,
     }
     if ext in code_langs:
         return RecursiveCharacterTextSplitter.from_language(
