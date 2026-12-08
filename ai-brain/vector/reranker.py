@@ -131,6 +131,11 @@ class CrossEncoderReranker:
 
     def _get_model(self):
         if self._model is None:
+            import os
+            # 自动设置国内镜像（加速下载）
+            if not os.environ.get("HF_ENDPOINT"):
+                os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+            
             try:
                 from sentence_transformers import CrossEncoder
                 print(f"⏳ 加载 CrossEncoder: {self.model_name} ...")

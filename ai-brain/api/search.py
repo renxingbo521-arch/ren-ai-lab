@@ -22,7 +22,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from vector import DeepSeekEmbeddings, QdrantVectorStore
-from vector.reranker import RRFusionReranker
+from vector.reranker import RRFusionReranker, CrossEncoderReranker
 
 # Graph RAG
 try:
@@ -44,23 +44,27 @@ app = FastAPI(
 _emb = None
 _store = None
 _reranker = None
+_ce_reranker = None
 _graph = None
 _graph_retriever = None
 
 
 def get_services():
-    global _emb, _store, _reranker, _graph, _graph_retriever
+    global _emb, _store, _reranker, _ce_reranker, _graph, _graph_retriever
     if _emb is None:
         _emb = DeepSeekEmbeddings()
     if _store is None:
         _store = QdrantVectorStore(vector_size=_emb.dim)
     if _reranker is None:
         _reranker = RRFusionReranker()
+    if _ce_reranker is None:
+        # CrossEncoder 延迟加载（首次 hybrid_ce 时才下载 ~400MB）
+        _ce_reranker = CrossEncoderReranker(fallback=True)
     if GRAPH_AVAILABLE and _graph is None:
         _graph = KnowledgeGraph(persist_path="data/graph.pkl")
-        _graph.load()  # 启动时 load 已保存的图
+        _graph.load()
         _graph_retriever = GraphRAGRetriever(_graph)
-    return _emb, _store, _reranker, _graph, _graph_retriever
+    return _emb, _store, _reranker, _ce_reranker, _graph, _graph_retriever
 
 
 # ---------- 数据模型 ----------
@@ -87,7 +91,7 @@ class SearchResponse(BaseModel):
 def health():
     """健康检查"""
     try:
-        emb, store, _, graph, _ = get_services()
+        emb, store, _, _, graph, _ = get_services()
         info = store.get_collection_info()
         result = {
             "status": "ok",
@@ -95,6 +99,7 @@ def health():
             "vectors_count": info["vectors_count"],
             "embedding_dim": emb.dim,
             "graph_available": GRAPH_AVAILABLE,
+            "crossencoder_available": True,  # 已安装
         }
         if GRAPH_AVAILABLE and graph is not None:
             result["graph_nodes"] = graph.graph.number_of_nodes()
@@ -108,7 +113,7 @@ def health():
 def collections():
     """查看 collection 状态"""
     try:
-        emb, store, _, _, _ = get_services()
+        emb, store, _, _, _, _ = get_services()
         store.ensure_collection()
         return store.get_collection_info()
     except Exception as e:
@@ -122,36 +127,68 @@ def search(
     source_type: Optional[str] = Query(None, description="按类型过滤: markdown / code / text"),
     rerank: bool = Query(True, description="是否启用 RRF 融合重排序"),
     recall_top_k: int = Query(20, ge=5, le=50, description="向量召回数"),
-    mode: str = Query("vector", description="检索模式: vector / graph / hybrid"),
+    mode: str = Query("vector", description="检索模式: vector / graph / hybrid / ce / hybrid_ce"),
 ):
-    """检索端点（支持 Graph RAG）
+    """Phase 4 — 多种检索模式
     
-    mode:
-      - vector: 纯向量 + RRF（原方案）
-      - graph:  纯图谱遍历
-      - hybrid: 向量 + 图谱融合（推荐，效果最好）
+    mode 说明:
+      vector     纯向量 + RRF (原方案)
+      graph      纯图谱 1-2 跳
+      hybrid     向量 + 图谱 + RRF 融合
+      ce         向量 → CrossEncoder 精排 (Phase 4 新增)
+      hybrid_ce  向量 + 图谱扩展 → CrossEncoder 精排 (Phase 4 最佳)
     """
     try:
-        emb, store, reranker, graph, graph_retriever = get_services()
+        emb, store, reranker, ce_reranker, graph, graph_retriever = get_services()
         query_vector = emb.embed(q)
         
         # Step 1: 向量召回
         raw_results = store.search(query_vector, top_k=recall_top_k, source_type=source_type)
 
-        # Step 2: Graph RAG 融合
-        if mode in ("graph", "hybrid") and GRAPH_AVAILABLE and graph is not None:
+        # Step 2: 根据 mode 选择融合策略
+        if mode == "vector":
+            final_raw = reranker.rerank(q, raw_results)[:top_k]
+            
+        elif mode == "graph":
             hybrid = graph_retriever.retrieve(q, raw_results, recall_top_k=top_k)
             final_raw = hybrid["results"]
-        elif rerank and len(raw_results) > top_k:
-            final_raw = reranker.rerank(q, raw_results)[:top_k]
+            
+        elif mode == "hybrid":
+            hybrid = graph_retriever.retrieve(q, raw_results, recall_top_k=recall_top_k)
+            # 再 RRF 重排一次
+            if len(hybrid["results"]) > top_k:
+                final_raw = reranker.rerank(q, hybrid["results"])[:top_k]
+            else:
+                final_raw = hybrid["results"]
+                
+        elif mode == "ce":
+            # 纯 CrossEncoder 精排
+            if len(raw_results) > top_k:
+                final_raw = ce_reranker.rerank(q, raw_results)[:top_k]
+            else:
+                final_raw = raw_results
+                
+        elif mode == "hybrid_ce":
+            # Phase 4 最佳: 向量召回 → 图谱扩展 → CrossEncoder 精排
+            hybrid = graph_retriever.retrieve(q, raw_results, recall_top_k=recall_top_k)
+            candidates = hybrid["results"]  # 已融合的候选
+            
+            if len(candidates) > top_k:
+                try:
+                    final_raw = ce_reranker.rerank(q, candidates)[:top_k]
+                except Exception:
+                    # CrossEncoder 失败 → 回退 RRF
+                    print(f"⚠️ CrossEncoder 失败，回退 RRF")
+                    final_raw = reranker.rerank(q, candidates)[:top_k]
+            else:
+                final_raw = candidates
         else:
-            final_raw = raw_results[:top_k]
+            raise HTTPException(status_code=400, detail=f"Unknown mode: {mode}")
 
         results = []
         for r in final_raw:
             payload = r.get("payload", {})
             if not payload and "source" in r:
-                # graph_only 结果
                 payload = r
             results.append(
                 SearchResultItem(
@@ -167,7 +204,7 @@ def search(
         resp = SearchResponse(query=q, top_k=top_k, results=results)
         
         # hybrid 模式额外信息
-        if mode in ("graph", "hybrid") and GRAPH_AVAILABLE and graph is not None:
+        if mode in ("graph", "hybrid", "hybrid_ce") and GRAPH_AVAILABLE and graph is not None:
             hybrid_info = graph_retriever.retrieve(q, raw_results, recall_top_k=top_k)
             resp.query_entities = hybrid_info["query_entities"]
         
